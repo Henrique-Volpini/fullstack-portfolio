@@ -1,10 +1,11 @@
 import { useRef } from "react";
-import { texts } from "../../texts";
+import { useTexts } from "../../language";
 
 const CONTACT_EMAIL = "henriquev.comp@gmail.com";
 
 // Botão do rodapé que abre o diálogo com o aviso de privacidade.
 function PrivacyNotice() {
+  const texts = useTexts();
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedBackdrop = useRef(false);
 

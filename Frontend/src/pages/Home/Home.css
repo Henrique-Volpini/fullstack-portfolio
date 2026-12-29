@@ -106,6 +106,17 @@
   transform-origin: left;
 }
 
+.language-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+}
+
+.language-toggle [data-active="true"] {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
 /* Botão de troca de tema. */
 .theme-toggle {
   display: inline-flex;
@@ -1245,6 +1256,18 @@ html:has(.privacy-dialog[open]) {
   }
 }
 
+@media (min-width: 681px) and (max-width: 860px) {
+  .home-nav,
+  .home-nav-links {
+    gap: clamp(0.6rem, 1.5vw, 1rem);
+  }
+
+  .home-nav-link {
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+  }
+}
+
 /* Telas de até 680 px: layout de celular. */
 @media (max-width: 680px) {
   .home-header,
@@ -1296,7 +1319,7 @@ html:has(.privacy-dialog[open]) {
   .home-nav-links {
     width: 100%;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.4rem;
   }
 
   .home-nav-link {
@@ -1359,11 +1382,6 @@ html:has(.privacy-dialog[open]) {
 
 /* Mantém as colunas até o limite equivalente a 420 px na escala de 80%. */
 @media (max-width: 336px) {
-  .home-nav-links {
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
-
   .about-details {
     grid-template-columns: 1fr;
   }

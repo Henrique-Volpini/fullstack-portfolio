@@ -1,4 +1,4 @@
-import { texts } from "../../texts";
+import { getTexts } from "../../language";
 
 export const apiUrl = (import.meta.env.VITE_API_URL?.trim() || "/api").replace(/\/+$/, "");
 
@@ -47,14 +47,18 @@ export type Pagina<T> = { next: string | null; previous: string | null; results:
 // Confirmação de leitura: quem leu e até qual mensagem.
 type Leitura = { por: "usuario" | "henrique"; mensagem_id: number };
 
-// Erro de requisição à API, com o status HTTP e uma mensagem pronta para o usuário.
+// A mensagem é formatada ao exibir o erro, inclusive se o idioma mudar depois da falha.
+export type ChatError = (texts: ReturnType<typeof getTexts>) => string;
+
 export class ApiError extends Error {
   status: number;
+  describe: ChatError;
 
-  constructor(status: number, message: string) {
-    super(message);
+  constructor(status: number, describe: ChatError) {
+    super(describe(getTexts()));
     this.name = "ApiError";
     this.status = status;
+    this.describe = describe;
   }
 }
 
@@ -67,23 +71,28 @@ function apiDetail(data: unknown): string | null {
 }
 
 // Converte o status HTTP de uma falha em mensagem amigável.
-function describeStatus(status: number, data: unknown, retryAfter: string | null): string {
-  if (status === 401) return texts.chat.errors.sessionExpired;
+function describeStatus(status: number, data: unknown, retryAfter: string | null): ChatError {
+  const detail = apiDetail(data);
+  if (status === 401) return (texts) => texts.chat.errors.sessionExpired;
   if (status === 400 && data && typeof data === "object" && "conteudo" in data) {
-    return texts.chat.errors.invalidMessage;
+    return (texts) => texts.chat.errors.invalidMessage;
   }
-  if (status === 400) return texts.chat.errors.badRequest;
-  if (status === 403) return apiDetail(data) ?? texts.chat.errors.forbidden;
-  if (status === 404) return texts.chat.errors.notFound;
-  if (status === 409) return texts.chat.errors.conflict;
+  if (status === 400) return (texts) => texts.chat.errors.badRequest;
+  if (status === 403) {
+    return (texts) => texts.locale === "pt-BR" && detail ? detail : texts.chat.errors.forbidden;
+  }
+  if (status === 404) return (texts) => texts.chat.errors.notFound;
+  if (status === 409) return (texts) => texts.chat.errors.conflict;
   if (status === 429) {
     const seconds = Number.parseInt(retryAfter ?? "", 10);
-    return Number.isFinite(seconds) && seconds > 0
+    return (texts) => Number.isFinite(seconds) && seconds > 0
       ? texts.chat.errors.tooManyRequestsIn(seconds)
       : texts.chat.errors.tooManyRequests;
   }
-  if (status >= 500) return apiDetail(data) ?? texts.chat.errors.unavailable;
-  return texts.chat.errors.failed;
+  if (status >= 500) {
+    return (texts) => texts.locale === "pt-BR" && detail ? detail : texts.chat.errors.unavailable;
+  }
+  return (texts) => texts.chat.errors.failed;
 }
 
 // Leitor de resposta: devolve o valor com o formato conferido, ou undefined se ele não confere.
@@ -248,7 +257,8 @@ async function request<T>(
     });
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new ApiError(0, timeout.aborted ? texts.chat.errors.timeout : texts.chat.errors.offline);
+    const timedOut = timeout.aborted;
+    throw new ApiError(0, (texts) => timedOut ? texts.chat.errors.timeout : texts.chat.errors.offline);
   }
 
   const data: unknown = response.status === 204 ? null : await response.json().catch(() => null);
@@ -258,7 +268,7 @@ async function request<T>(
   }
   const result = ler(data);
   if (result === undefined) {
-    throw new ApiError(response.status, texts.chat.errors.invalidResponse);
+    throw new ApiError(response.status, (texts) => texts.chat.errors.invalidResponse);
   }
 
   return result;

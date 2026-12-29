@@ -13,9 +13,9 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { encerrarSessao, type Conversa, type Destinatario, type Perfil } from "./chatApi";
+import { encerrarSessao, type ChatError, type Conversa, type Destinatario, type Perfil } from "./chatApi";
 import { ChatStore, inboxItems, totalUnread, type Filtro, type Thread, type UiMessage } from "./chatStore";
-import { texts } from "../../texts";
+import { useTexts } from "../../language";
 import "./Chat.css";
 
 // Propriedades do chat: token, modo (mini ou tela cheia) e callbacks do painel.
@@ -32,12 +32,10 @@ type ChatProps = {
 
 // Linha da conversa: separador de dia ou mensagem com dados de agrupamento.
 type Row =
-  | { kind: "day"; key: string; label: string }
+  | { kind: "day"; key: string; iso: string }
   | { kind: "message"; key: string; message: UiMessage; mine: boolean; first: boolean; seen: boolean; index: number };
 
 const MAX_LENGTH = 4000;
-const timeFormat = new Intl.DateTimeFormat(texts.locale, { hour: "2-digit", minute: "2-digit" });
-const shortDayFormat = new Intl.DateTimeFormat(texts.locale, { day: "2-digit", month: "short" });
 
 // Hook que cria a ChatStore, inscreve o componente nas mudanças e controla o início e o fim da conexão.
 function useChatStore(token: string, onSessionExpired: () => void) {
@@ -65,21 +63,27 @@ function dayKey(iso: string): string {
   return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 }
 
-// Rótulo do dia: Hoje, Ontem ou dia e mês.
-function dayLabel(iso: string): string {
-  const date = new Date(iso);
-  const now = new Date();
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (dayKey(iso) === dayKey(now.toISOString())) return texts.chat.today;
-  if (dayKey(iso) === dayKey(yesterday.toISOString())) return texts.chat.yesterday;
-  return shortDayFormat.format(date).replace(".", "");
-}
+// Compartilha os formatos entre as mensagens e os atualiza quando o idioma muda.
+function useChatDates(texts: ReturnType<typeof useTexts>) {
+  return useMemo(() => {
+    const timeFormat = new Intl.DateTimeFormat(texts.locale, { hour: "2-digit", minute: "2-digit" });
+    const shortDayFormat = new Intl.DateTimeFormat(texts.locale, { day: "2-digit", month: "short" });
+    const shortDay = (iso: string) => shortDayFormat.format(new Date(iso)).replace(".", "");
 
-// Hora (se for hoje) ou data curta, para a lista de conversas.
-function listTime(iso: string): string {
-  return dayKey(iso) === dayKey(new Date().toISOString())
-    ? timeFormat.format(new Date(iso))
-    : shortDayFormat.format(new Date(iso)).replace(".", "");
+    function dayLabel(iso: string): string {
+      const now = new Date();
+      const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+      if (dayKey(iso) === dayKey(now.toISOString())) return texts.chat.today;
+      if (dayKey(iso) === dayKey(yesterday.toISOString())) return texts.chat.yesterday;
+      return shortDay(iso);
+    }
+
+    function listTime(iso: string): string {
+      return dayKey(iso) === dayKey(new Date().toISOString()) ? timeFormat.format(new Date(iso)) : shortDay(iso);
+    }
+
+    return { timeFormat, dayLabel, listTime };
+  }, [texts]);
 }
 
 // Diz se a mensagem é de quem usa o chat (operador ou visitante).
@@ -98,7 +102,7 @@ function buildRows(messages: UiMessage[], operator: boolean, otherMarker: number
   let previous: UiMessage | null = null;
   messages.forEach((message, index) => {
     const newDay = !previous || dayKey(previous.criada_em) !== dayKey(message.criada_em);
-    if (newDay) rows.push({ kind: "day", key: `day:${dayKey(message.criada_em)}`, label: dayLabel(message.criada_em) });
+    if (newDay) rows.push({ kind: "day", key: `day:${dayKey(message.criada_em)}`, iso: message.criada_em });
 
     const first =
       newDay ||
@@ -189,6 +193,7 @@ function IconSend() {
 
 // Indicador do estado da conexão: ao vivo, conectando ou atualizando por consulta.
 function LinkStatus({ link }: { link: "connecting" | "live" | "polling" }) {
+  const texts = useTexts();
   const label = texts.chat.link[link];
   return <span className="chat-link" data-link={link} role="img" aria-label={label} title={label} />;
 }
@@ -205,6 +210,7 @@ function Tabs<T extends string>({
   label: string;
   onChange: (id: T) => void;
 }) {
+  const texts = useTexts();
   const index = Math.max(0, items.findIndex((item) => item.id === value));
   return (
     <div
@@ -257,6 +263,7 @@ function Composer({
   onChange: (value: string) => void;
   onSend: () => void;
 }) {
+  const texts = useTexts();
   const field = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
@@ -319,15 +326,18 @@ function Composer({
 // Uma mensagem da conversa, com estados de envio, falha (tentar de novo ou descartar) e visto.
 const MessageRow = memo(function MessageRow({
   row,
+  timeFormat,
   awaitingAssistant,
   onRetry,
   onDiscard,
 }: {
   row: Extract<Row, { kind: "message" }>;
+  timeFormat: Intl.DateTimeFormat;
   awaitingAssistant: boolean;
   onRetry: (clientId: string) => void;
   onDiscard: (clientId: string) => void;
 }) {
+  const texts = useTexts();
   const { message, mine, first, seen, index } = row;
 
   return (
@@ -341,7 +351,9 @@ const MessageRow = memo(function MessageRow({
       {/* Nome do remetente e hora, na primeira mensagem de um grupo. */}
       {first && (
         <div className="chat-meta">
-          {(!mine || message.origem === "assistente") && <span>{message.remetente.nome}</span>}
+          {(!mine || message.origem === "assistente") && (
+            <span>{message.origem === "assistente" ? texts.chat.recipients.assistente : message.remetente.nome}</span>
+          )}
           <time dateTime={message.criada_em}>{timeFormat.format(new Date(message.criada_em))}</time>
         </div>
       )}
@@ -358,7 +370,7 @@ const MessageRow = memo(function MessageRow({
       {/* Falha no envio, com opção de tentar de novo ou descartar. */}
       {message.status === "falhou" && (
         <span className="chat-state chat-state-error" role="alert">
-          <span>{message.erro ?? texts.chat.notSent}</span>
+          <span>{message.erro?.(texts) ?? texts.chat.notSent}</span>
           <button type="button" onClick={() => onRetry(message.id_cliente)}>
             {texts.chat.retryMessage}
           </button>
@@ -391,13 +403,15 @@ function ThreadView({
   conversation: Conversa | undefined;
   conversationId: string | null;
   thread: Thread | undefined;
-  inboxError: string | undefined;
+  inboxError: ChatError | undefined;
   recipientName: string;
   draft: string;
   onDraft: (value: string) => void;
   onRetryInbox: () => void;
   onBack: (() => void) | null;
 }) {
+  const texts = useTexts();
+  const { timeFormat, dayLabel } = useChatDates(texts);
   const operator = profile.operador;
   const log = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -511,7 +525,11 @@ function ThreadView({
             <span>{texts.chat.inbox}</span>
           </button>
           <span className="chat-thread-name">{conversation?.usuario.username ?? recipientName}</span>
-          {conversation && <span className="chat-tag">{conversation.nome_destinatario}</span>}
+          {conversation && (
+            <span className="chat-tag">
+              {conversation.destinatario === "assistente" ? texts.chat.recipients.assistente : conversation.nome_destinatario}
+            </span>
+          )}
         </div>
       )}
 
@@ -533,7 +551,7 @@ function ThreadView({
         {/* Erro ao abrir a caixa de entrada, com botão para tentar de novo. */}
         {inboxError && (
           <div className="chat-state-box" role="alert">
-            <p>{inboxError}</p>
+            <p>{inboxError(texts)}</p>
             <button type="button" onClick={onRetryInbox}>
               {texts.chat.retry}
             </button>
@@ -546,7 +564,7 @@ function ThreadView({
         {/* Erro ao carregar as mensagens, com botão para tentar de novo. */}
         {thread?.phase === "error" && conversationId && (
           <div className="chat-state-box" role="alert">
-            <p>{thread.error}</p>
+            <p>{thread.error?.(texts)}</p>
             <button type="button" onClick={() => void store.ensureThread(conversationId)}>
               {texts.chat.retry}
             </button>
@@ -574,12 +592,13 @@ function ThreadView({
         {rows.map((row) =>
           row.kind === "day" ? (
             <div className="chat-day" key={row.key}>
-              <span>{row.label}</span>
+              <span>{dayLabel(row.iso)}</span>
             </div>
           ) : (
             <MessageRow
               key={row.key}
               row={row}
+              timeFormat={timeFormat}
               awaitingAssistant={awaitingAssistant}
               onRetry={retryMessage}
               onDiscard={discardMessage}
@@ -621,19 +640,21 @@ function ConversationList({
   conversations: Record<string, Conversa>;
   filter: Filtro;
   loading: boolean;
-  error: string | null;
+  error: ChatError | null;
   hasMore: boolean;
   onMore: () => void;
   onRetry: () => void;
   onSelect: (id: string) => void;
 }) {
+  const texts = useTexts();
+  const { listTime } = useChatDates(texts);
   const items = useMemo(() => inboxItems(conversations, filter), [conversations, filter]);
 
   if (error && items.length === 0) {
     return (
       // Falha ao carregar a lista, com botão para tentar de novo.
       <div className="chat-state-box" role="alert">
-        <p>{error}</p>
+        <p>{error(texts)}</p>
         <button type="button" onClick={onRetry}>
           {texts.chat.retry}
         </button>
@@ -672,7 +693,9 @@ function ConversationList({
                 {last?.conteudo}
               </span>
               <span className="chat-list-tags">
-                <span className="chat-tag">{item.nome_destinatario}</span>
+                <span className="chat-tag">
+                  {item.destinatario === "assistente" ? texts.chat.recipients.assistente : item.nome_destinatario}
+                </span>
                 {item.nao_lidas > 0 && (
                   <span className="chat-dot" aria-label={texts.chat.unread(item.nao_lidas)}>
                     {item.nao_lidas > 9 ? "9+" : item.nao_lidas}
@@ -713,6 +736,7 @@ function ChatActions({
   onLogout: () => void;
   onClose: () => void;
 }) {
+  const texts = useTexts();
   return mode === "mini" ? (
     <>
       <button
@@ -757,6 +781,7 @@ function ChatView({
   onLogout,
   onSessionExpired,
 }: ChatProps) {
+  const texts = useTexts();
   const { store, state } = useChatStore(token, onSessionExpired);
   const profile = state.profile;
   const ready = state.phase === "ready" && profile !== null;
@@ -780,8 +805,10 @@ function ChatView({
   const unread = totalUnread(state);
 
   // Nome exibido do destinatário.
-  const nameOf = (id: Destinatario) =>
-    profile?.destinatarios.find((item) => item.id === id)?.nome ?? texts.chat.recipients[id];
+  const nameOf = (id: Destinatario) => {
+    if (id === "assistente") return texts.chat.recipients.assistente;
+    return profile?.destinatarios.find((item) => item.id === id)?.nome ?? texts.chat.recipients[id];
+  };
   // Nome do destinatário com artigo, para usar em frases.
   const phraseOf = (id: Destinatario) => texts.chat.recipientInSentence(id, nameOf(id));
   // Não lidas na conversa com o destinatário.
@@ -888,7 +915,7 @@ function ChatView({
         {/* Erro ao carregar o chat, com botão para tentar de novo. */}
         {state.phase === "error" && (
           <div className="chat-state-box" role="alert">
-            <p>{state.error}</p>
+            <p>{state.error?.(texts)}</p>
             <button type="button" onClick={() => store.reload()}>
               {texts.chat.retry}
             </button>
@@ -983,6 +1010,7 @@ function ChatFailure({
   onLogout,
   onRetry,
 }: ChatProps & { onRetry: () => void }) {
+  const texts = useTexts();
   const [loggingOut, setLoggingOut] = useState(false);
   const retryButton = useRef<HTMLButtonElement>(null);
 

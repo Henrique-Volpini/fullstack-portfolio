@@ -11,23 +11,24 @@ import {
   marcarLida,
   novoUuid,
   socketUrl,
+  type ChatError,
   type Conversa,
   type Destinatario,
   type Mensagem,
   type Perfil,
 } from "./chatApi";
-import { texts } from "../../texts";
+import { getTexts } from "../../language";
 
 // Filtro da lista de conversas do operador.
 export type Filtro = "todas" | Destinatario;
 // Mensagem na interface: pode estar enviando ou ter falhado.
-export type UiMessage = Mensagem & { status?: "enviando" | "falhou"; erro?: string };
+export type UiMessage = Mensagem & { status?: "enviando" | "falhou"; erro?: ChatError };
 
 // Histórico carregado de uma conversa, com paginação e último id sincronizado.
 export type Thread = {
   messages: UiMessage[];
   phase: "loading" | "ready" | "error";
-  error: string | null;
+  error: ChatError | null;
   olderNext: string | null;
   loadingOlder: boolean;
   syncedId: number;
@@ -36,15 +37,15 @@ export type Thread = {
 // Estado completo do chat: perfil, conexão, conversas, históricos e erros.
 export type ChatState = {
   phase: "loading" | "ready" | "error";
-  error: string | null;
+  error: ChatError | null;
   profile: Perfil | null;
   link: "connecting" | "live" | "polling";
   conversations: Record<string, Conversa>;
   threads: Record<string, Thread>;
   listNext: Partial<Record<Filtro, string | null>>;
   listLoading: Partial<Record<Filtro, boolean>>;
-  listError: Partial<Record<Filtro, string>>;
-  inboxErrors: Partial<Record<Destinatario, string>>;
+  listError: Partial<Record<Filtro, ChatError>>;
+  inboxErrors: Partial<Record<Destinatario, ChatError>>;
 };
 
 const initialState: ChatState = {
@@ -103,9 +104,9 @@ export function totalUnread(state: ChatState): number {
 }
 
 // Mensagem de erro segura para exibir ao usuário.
-function messageOf(error: unknown): string {
-  if (error instanceof ApiError) return error.message;
-  return texts.chat.errors.failed;
+function messageOf(error: unknown): ChatError {
+  if (error instanceof ApiError) return error.describe;
+  return (texts) => texts.chat.errors.failed;
 }
 
 // Leituras otimistas em voo: requisições, não lidas de antes da primeira e maior id que falhou.
@@ -336,7 +337,7 @@ export class ChatStore {
       id: 0,
       conversa_id: conversationId,
       remetente: profile.operador
-        ? { id: null, nome: texts.chat.recipients.henrique }
+        ? { id: null, nome: getTexts().chat.recipients.henrique }
         : { id: profile.usuario.id, nome: profile.usuario.username },
       origem: profile.operador ? "henrique" : "usuario",
       conteudo: content,
@@ -775,7 +776,7 @@ export class ChatStore {
         threads[conversationId] = {
           messages: unsent,
           phase: "error",
-          error: texts.chat.errors.needsReload,
+          error: (texts) => texts.chat.errors.needsReload,
           olderNext: null,
           loadingOlder: false,
           syncedId: 0,

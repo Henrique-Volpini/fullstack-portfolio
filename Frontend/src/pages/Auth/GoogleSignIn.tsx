@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { texts } from "../../texts";
+import { useTexts } from "../../language";
 
 // Parte da API do Google Identity Services usada pelo botão.
 type GoogleIdentity = {
@@ -93,6 +93,7 @@ type GoogleSignInProps = {
 
 // Botão de login com Google: carrega o script, desenha o botão na largura do painel e entrega a credencial.
 function GoogleSignIn({ active, disabled, mode, onCredential }: GoogleSignInProps) {
+  const texts = useTexts();
   const [identity, setIdentity] = useState<GoogleIdentity | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -162,7 +163,7 @@ function GoogleSignIn({ active, disabled, mode, onCredential }: GoogleSignInProp
       observer.disconnect();
       container.replaceChildren();
     };
-  }, [active, identity, mode]);
+  }, [active, identity, mode, texts.locale]);
 
   // Tenta carregar o script do Google de novo depois de uma falha.
   const retry = () => {

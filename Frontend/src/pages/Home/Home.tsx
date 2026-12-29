@@ -1,7 +1,7 @@
-import { Fragment, memo, useEffect, useRef, useState, type KeyboardEvent, type TransitionEvent } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type TransitionEvent } from "react";
 import banestesLogo from "../../assets/banestes-logo.png";
 import profilePhoto from "../../assets/perfil-henrique.webp";
-import { texts } from "../../texts";
+import { switchLanguage, useTexts } from "../../language";
 import AuthPanel from "../Auth/AuthPanel";
 import CopyLinkButton from "./CopyLinkButton";
 import PrivacyNotice from "./PrivacyNotice";
@@ -22,15 +22,9 @@ type AboutSection = {
   showBanestesLogo?: boolean;
 };
 
-// Seções do Sobre mim, na ordem das abas; os textos ficam em src/texts.ts.
-const aboutSections: AboutSection[] = (["profile", "education", "work", "focus"] as const).map((id) => ({
-  id,
-  ...texts.about.sections[id],
-  showBanestesLogo: id === "work",
-}));
-
 // Corpo de uma seção do Sobre mim: logo opcional, parágrafos e quadro de detalhes.
 const AboutBody = memo(function AboutBody({ section }: { section: AboutSection }) {
+  const texts = useTexts();
   return (
     <>
       {/* Logo da empresa atual, só na seção de trabalho. */}
@@ -71,6 +65,7 @@ const AboutBody = memo(function AboutBody({ section }: { section: AboutSection }
 
 // Mantém as interações da stack locais, sem renderizar novamente o restante da página.
 function TechnologyStack() {
+  const texts = useTexts();
   const [hoveredStack, setHoveredStack] = useState<number | null>(null);
   const [focusedStack, setFocusedStack] = useState<number | null>(null);
   const activeStack = hoveredStack ?? focusedStack;
@@ -165,12 +160,37 @@ function scrollToY(targetY: number) {
 
 // Página inicial: cabeçalho, apresentação, sobre mim, stack, contato, rodapé e o painel de chat.
 function Home() {
+  const texts = useTexts();
+  const isPortuguese = texts.locale === "pt-BR";
+  const aboutSections = useMemo(
+    () => (["profile", "education", "work", "focus"] as const).map((id) => ({
+      id,
+      ...texts.about.sections[id],
+      showBanestesLogo: id === "work",
+    })),
+    [texts],
+  );
   const [activeAbout, setActiveAbout] = useState<AboutSectionId>("profile");
   const [displayedAbout, setDisplayedAbout] = useState<AboutSectionId>("profile");
   const [detailsPhase, setDetailsPhase] = useState<"idle" | "closing" | "opening">("idle");
   const requestedAbout = useRef<AboutSectionId>("profile");
   const currentAbout =
     aboutSections.find((section) => section.id === displayedAbout) ?? aboutSections[0];
+
+  useEffect(() => {
+    document.documentElement.lang = texts.locale;
+    document.title = texts.meta.title;
+    const content = {
+      'meta[name="description"]': texts.meta.description,
+      'meta[property="og:locale"]': texts.meta.ogLocale,
+      'meta[property="og:title"]': texts.meta.shareTitle,
+      'meta[property="og:description"]': texts.meta.description,
+      'meta[property="og:image:alt"]': texts.meta.shareImageAlt,
+    };
+    for (const [selector, value] of Object.entries(content)) {
+      document.querySelector(selector)?.setAttribute("content", value);
+    }
+  }, [texts]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -289,7 +309,7 @@ function Home() {
             <span aria-hidden="true"> /&gt;</span>
           </button>
 
-          {/* Links de navegação por seção e botão de tema. */}
+          {/* Links de navegação e botões de tema e idioma. */}
           <div className="home-nav-links">
             <button
               className="home-nav-link"
@@ -320,6 +340,17 @@ function Home() {
               {texts.header.links.contato}
             </button>
             <ThemeToggle />
+            <button
+              className="home-nav-link language-toggle"
+              type="button"
+              onClick={switchLanguage}
+              aria-label={texts.header.switchLanguage}
+              title={texts.header.switchLanguage}
+            >
+              <span data-active={isPortuguese}>BR</span>
+              <span aria-hidden="true">/</span>
+              <span data-active={!isPortuguese}>EN</span>
+            </button>
           </div>
         </nav>
       </header>

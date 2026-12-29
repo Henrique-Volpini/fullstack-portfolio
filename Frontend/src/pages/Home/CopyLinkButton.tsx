@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { texts } from "../../texts";
+import { useTexts } from "../../language";
 
 // Propriedades do botão: o texto a copiar e o rótulo de acessibilidade.
 type CopyLinkButtonProps = {
@@ -9,6 +9,7 @@ type CopyLinkButtonProps = {
 
 // Botão que copia um link para a área de transferência e confirma por instantes.
 function CopyLinkButton({ value, label }: CopyLinkButtonProps) {
+  const texts = useTexts();
   const [copied, setCopied] = useState(false);
   const resetTimer = useRef<number | undefined>(undefined);
 

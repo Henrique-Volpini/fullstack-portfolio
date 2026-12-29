@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Chat from "../Chat/Chat";
 import { apiUrl } from "../Chat/chatApi";
-import { texts } from "../../texts";
+import { getTexts, useTexts } from "../../language";
 import GoogleSignIn from "./GoogleSignIn";
 import "./AuthPanel.css";
 
@@ -50,9 +50,10 @@ function storeToken(token: string | null) {
 
 // Converte a falha do login com Google em mensagem amigável.
 function describeGoogleStatus(status: number, data: unknown, retryAfter: string | null): string {
+  const texts = getTexts();
   if (status === 401) {
     const detail = data && typeof data === "object" && "detail" in data ? data.detail : null;
-    return typeof detail === "string" && detail.trim()
+    return texts.locale === "pt-BR" && typeof detail === "string" && detail.trim()
       ? detail
       : texts.auth.google.rejected;
   }
@@ -85,6 +86,7 @@ async function sendAuthRequest(
   const result: unknown = await response.json().catch(() => null);
   signal.throwIfAborted();
 
+  const texts = getTexts();
   if (!response.ok) {
     if (endpoint === "login/google") {
       throw new Error(describeGoogleStatus(response.status, result, response.headers.get("Retry-After")));
@@ -93,6 +95,9 @@ async function sendAuthRequest(
     if (response.status >= 500) {
       throw new Error(texts.auth.serverUnavailable);
     }
+
+    if (response.status === 401) throw new Error(texts.auth.invalidLogin);
+    if (response.status === 429 && endpoint === "login") throw new Error(texts.auth.blockedLogin);
 
     const labels: Record<string, string> = {
       ...texts.auth.fieldErrorPrefixes,
@@ -104,6 +109,15 @@ async function sendAuthRequest(
       ? Object.entries(result).flatMap(([field, value]) => {
           if (!Object.hasOwn(labels, field)) return [];
           const errors: unknown[] = Array.isArray(value) ? value : [value];
+          if (texts.locale === "en-US") {
+            if (field === "username") {
+              const taken = errors.some((error) => typeof error === "string" && /j[aá] (existe|está em uso)/i.test(error));
+              return [taken ? texts.auth.usernameTaken : texts.auth.invalidUsername];
+            }
+            if (field === "password") return [texts.auth.invalidPassword];
+            if (field === "email") return [texts.auth.invalidEmail];
+            return [];
+          }
           return errors
             .filter((error): error is string => typeof error === "string")
             .map((error) => `${labels[field]}${error}`);
@@ -131,6 +145,7 @@ function chatFocusTarget(root: HTMLElement | null): HTMLElement | null {
 
 // Painel flutuante de acesso: prévia, diálogo de login e cadastro e, autenticado, o chat.
 function AuthPanel() {
+  const texts = useTexts();
   const [isOpen, setIsOpen] = useState(false);
   const [view, setView] = useState<AuthView>("login");
   const [submitState, setSubmitState] = useState<SubmitState>("idle");
@@ -271,7 +286,7 @@ function AuthPanel() {
       page.forEach((element) => element.removeAttribute("inert"));
       (trigger ?? section?.querySelector<HTMLElement>(`[aria-label="${texts.chat.expand}"]`))?.focus();
     };
-  }, [isOpen]);
+  }, [isOpen, texts]);
 
   // Abre o painel em tela cheia e reinicia formulário e avisos.
   const openPanel = () => {

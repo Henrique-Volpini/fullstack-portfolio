@@ -18,6 +18,7 @@ export const texts = {
   // Cabeçalho fixo e navegação.
   header: {
     navLabel: "Navegação principal",
+    switchLanguage: "Mudar para inglês",
     logo: "Henrique Volpini",
     logoLabel: "Ir para o início",
     links: {
@@ -223,7 +224,7 @@ export const texts = {
       },
       {
         term: "No seu navegador",
-        text: "O tema escolhido fica no navegador até você limpar os dados do site. Depois do login, o código de acesso é guardado só na aba aberta e removido do navegador quando você sai ou a fecha. Fechar a aba não encerra a sessão no servidor: ela termina quando o código expira ou o logout é confirmado. Não uso cookies nem análise de visitas; o botão de login do Google carrega um script do Google, com a política dele.",
+        text: "O tema e o idioma escolhidos ficam no navegador até você limpar os dados do site. Depois do login, o código de acesso é guardado só na aba aberta e removido do navegador quando você sai ou a fecha. Fechar a aba não encerra a sessão no servidor: ela termina quando o código expira ou o logout é confirmado. Não uso cookies nem análise de visitas; o botão de login do Google carrega um script do Google, com a política dele.",
       },
       {
         term: "Prazo e exclusão",
@@ -282,6 +283,12 @@ export const texts = {
     sessionExpired: "Sua sessão expirou. Entre novamente para continuar.",
     missingFields: "Preencha o nome de usuário e a senha.",
     serverUnavailable: "O servidor está indisponível. Tente novamente em instantes.",
+    invalidLogin: "Usuário ou senha incorretos.",
+    blockedLogin: "Login temporariamente bloqueado. Aguarde o desbloqueio automático.",
+    usernameTaken: "Este nome de usuário já está em uso.",
+    invalidUsername: "Confira o nome de usuário e tente novamente.",
+    invalidPassword: "Escolha uma senha mais forte com pelo menos 8 caracteres.",
+    invalidEmail: "Informe um e-mail válido.",
     requestFailed: "Não foi possível concluir a solicitação. Tente novamente.",
     requestFailedShort: "Não foi possível concluir a solicitação.",
     invalidResponse: "O servidor retornou uma resposta inválida. Tente novamente.",
